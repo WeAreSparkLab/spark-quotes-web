@@ -2,19 +2,19 @@ import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY || (process.env.VERCEL_ENV === 'preview' ? undefined : process.env.SUPABASE_SERVICE_ROLE_KEY);
 const CRON_SECRET = process.env.CRON_SECRET;
 const FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT;
 
 export default async function handler(req, res) {
   // Vercel cron sends secret as query param OR uses authorization header
   // Vercel's native cron also sets a special header
-  const secret = req.query.secret || req.headers['authorization']?.replace('Bearer ', '');
-  const isVercelCron = req.headers['user-agent']?.includes('vercel-cron');
-  
-  if (!isVercelCron && secret !== CRON_SECRET) {
-    console.log('Unauthorized - invalid CRON_SECRET and not Vercel cron');
+  if (!CRON_SECRET || req.headers.authorization !== 'Bearer ' + CRON_SECRET) {
     return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(403).json({ error: 'Delivery disabled outside production' });
   }
 
   try {

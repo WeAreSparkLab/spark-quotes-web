@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY || (process.env.VERCEL_ENV === 'preview' ? undefined : process.env.SUPABASE_SERVICE_ROLE_KEY);
 const FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT;
 
 // Helper to get FCM access token
@@ -45,8 +45,6 @@ function pemToArrayBuffer(pem) {
     .replace(/\s/g, '');
   
   console.log('Extracted base64 length:', base64.length);
-  console.log('Base64 first 50 chars:', base64.substring(0, 50));
-  console.log('Base64 last 50 chars:', base64.substring(base64.length - 50));
   
   const binary = Buffer.from(base64, 'base64');
   console.log('Binary buffer length:', binary.length);
@@ -57,9 +55,13 @@ export default async function handler(req, res) {
   // Allow testing from browser or authenticated requests
   // This endpoint sends real push notifications, so it must not be open to
   // anyone who guesses a user id. CRON_SECRET is already set in Vercel.
-  const secret = req.query.secret || req.headers['authorization']?.replace('Bearer ', '');
-  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+  const secret = req.headers.authorization;
+  if (!process.env.CRON_SECRET || secret !== 'Bearer ' + process.env.CRON_SECRET) {
     return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(403).json({ error: 'Delivery disabled outside production' });
   }
 
   const userId = req.query.user_id || req.body?.user_id;
@@ -178,6 +180,6 @@ export default async function handler(req, res) {
     
   } catch (error) {
     console.error('Error in test notification:', error);
-    return res.status(500).json({ error: error.message, stack: error.stack });
+    return res.status(500).json({ error: 'Notification request failed' });
   }
 }
