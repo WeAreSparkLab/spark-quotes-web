@@ -1,9 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY || (process.env.VERCEL_ENV === 'preview' ? undefined : process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!process.env.CRON_SECRET || req.headers.authorization !== 'Bearer ' + process.env.CRON_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   try {
     // Use service role key to bypass RLS
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -51,10 +55,7 @@ export default async function handler(req, res) {
       currentUTCTime: now.toISOString(),
       totalPreferences: prefs?.length || 0,
       totalTokens: tokens?.length || 0,
-      preferences: prefs || [],
-      tokens: tokens || [],
-      usersScheduledNow: usersForCurrentHour.length,
-      scheduledUsers: usersForCurrentHour
+      usersScheduledNow: usersForCurrentHour.length
     });
     
   } catch (error) {
